@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- OpenGL ES 3: Rebirth's ES 1 calls are emulated on it (quest/engine/dqgl). -->
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+    <!-- An immersive VR app: head tracking is required. -->
+    <uses-feature android:name="android.hardware.vr.headtracking" android:required="true" android:version="1" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- (Build 151) Only for the free shareware's download, which the player
+         starts from the welcome window (MissingFilesActivity, Shareware.java):
+         nothing else in the app goes online. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Let the OpenXR loader find the headset's runtime. -->
+    <uses-permission android:name="org.khronos.openxr.permission.OPENXR" />
+    <uses-permission android:name="org.khronos.openxr.permission.OPENXR_SYSTEM" />
+
+    <queries>
+        <provider android:authorities="org.khronos.openxr.runtime_broker;org.khronos.openxr.system_runtime_broker" />
+        <intent>
+            <action android:name="org.khronos.openxr.OpenXRRuntimeService" />
+        </intent>
+        <intent>
+            <action android:name="org.khronos.openxr.OpenXRApiLayerService" />
+        </intent>
+    </queries>
+
+    <!-- (Build 126) The icon: adaptive (res/mipmap-anydpi-v26), the square
+         one where a launcher doesn't use those; made by tools/make-icons.py. -->
+    <!-- (Release 1.0) The name: DXX-Reality; test builds "DXX-Reality test"
+         (app/build.gradle.kts). -->
+    <application
+        android:label="${appLabel}"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:hardwareAccelerated="true"
+        android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+
+        <meta-data android:name="com.oculus.supportedDevices" android:value="quest2|questpro|quest3|quest3s" />
+        <!-- (Build 115) Quest 3 and 3S: a CPU level traded for a GPU level.
+             The game waits on the GPU (busy rooms: 10 to 12 ms a frame of
+             11.1) with CPU to spare (about 6 ms); ignored elsewhere. -->
+        <meta-data android:name="com.oculus.trade_cpu_for_gpu_amount" android:value="1" />
+
+        <activity
+            android:name=".DescentActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:resizeableActivity="false"
+            android:configChanges="density|layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:preferMinimalPostProcessing="true">
+
+            <meta-data android:name="com.oculus.vr.focusaware" android:value="true" />
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="com.oculus.intent.category.VR" />
+            </intent-filter>
+        </activity>
+
+        <!-- (Release 1.0) What the headset shows when the game files are
+             missing (DescentActivity opens it instead of starting the game):
+             a plain window, a panel in the headset (Meta's 2D category), in
+             its own process and task so that it stays when the game's end. -->
+        <activity
+            android:name=".MissingFilesActivity"
+            android:exported="false"
+            android:process=":message"
+            android:taskAffinity=".message"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:screenOrientation="landscape"
+            android:theme="@android:style/Theme.DeviceDefault"
+            android:configChanges="density|layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="com.oculus.intent.category.2D" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
