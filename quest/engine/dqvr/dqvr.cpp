@@ -2361,6 +2361,10 @@ constexpr double SEAT_SETTLE_SECONDS = 1.0, SEAT_STEADY_SECONDS = 0.6, SEAT_DEAD
 constexpr double RECENTRE_SETTLE_SECONDS = 0.3, RECENTRE_DEADLINE_SECONDS = 1.2;
 constexpr float SEAT_STEADY_METRES = 0.02f;
 
+#if DQ_OCULUS_GO
+void go_reset_tilt_origin();
+#endif
+
 void reset_seat(double wait, double deadline)
 {
 	const double now = seconds_now();
@@ -2448,6 +2452,9 @@ void handle_events()
 				// the seat again once you settle (the view goes dark meanwhile).
 				LOGI("dqvr: recentred");
 				reset_seat(RECENTRE_SETTLE_SECONDS, RECENTRE_DEADLINE_SECONDS);
+#if DQ_OCULUS_GO
+				go_reset_tilt_origin();
+#endif
 				break;
 			case XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING:
 				LOGW("dqvr: instance loss pending");
@@ -2570,7 +2577,7 @@ void go_tilt_steering(float out[2])
 	const XrQuaternionf difference = go_quaternion_multiply(relative, go_quaternion_inverse(go_tilt_origin));
 	const XrVector3f direction = rotate(difference, {0, 0, -1});
 	out[0] = dead_zone(std::clamp(direction.x * 2.0f, -1.0f, 1.0f));
-	out[1] = dead_zone(std::clamp(direction.y * 2.0f, -1.0f, 1.0f));
+	out[1] = dead_zone(std::clamp(-direction.y * 2.0f, -1.0f, 1.0f));
 }
 #endif
 
