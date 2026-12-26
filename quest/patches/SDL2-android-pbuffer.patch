@@ -1,0 +1,12 @@
+diff --git a/src/video/android/SDL_androidwindow.c b/src/video/android/SDL_androidwindow.c
+index 7af5669..2945952 100644
+--- a/src/video/android/SDL_androidwindow.c
++++ b/src/video/android/SDL_androidwindow.c
+@@ -84,3 +84,7 @@ int Android_CreateWindow(_THIS, SDL_Window *window)
+     if (window->flags & SDL_WINDOW_OPENGL) {
++#ifdef DQ_OCULUS_GO
++        data->egl_surface = SDL_EGL_CreateOffscreenSurface(_this, 16, 16);
++#else
+         data->egl_surface = SDL_EGL_CreateSurface(_this, (NativeWindowType)data->native_window);
++#endif
+ 

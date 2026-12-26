@@ -4297,6 +4297,7 @@ void dqgl_DrawArrays(GLenum mode, GLint first, GLsizei count)
 	if (!s.vertex.enabled || !s.vertex.pointer || count <= 0)
 		return;
 	ensure_program();
+
 	const bool textured = s.texture_2d && s.texcoord.enabled && s.texcoord.pointer;
 	// Without the alpha test where it can't fail (walls, mostly): the GPU
 	// can then skip pixels already hidden before shading them.

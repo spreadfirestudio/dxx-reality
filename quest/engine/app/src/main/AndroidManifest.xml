@@ -40,7 +40,8 @@
         android:hardwareAccelerated="true"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
 
-        <meta-data android:name="com.oculus.supportedDevices" android:value="quest2|questpro|quest3|quest3s" />
+        <meta-data android:name="com.oculus.supportedDevices" android:value="${supportedDevices}" />
+        <meta-data android:name="com.samsung.android.vr.application.mode" android:value="vr_only" />
         <!-- (Build 115) Quest 3 and 3S: a CPU level traded for a GPU level.
              The game waits on the GPU (busy rooms: 10 to 12 ms a frame of
              11.1) with CPU to spare (about 6 ms); ignored elsewhere. -->

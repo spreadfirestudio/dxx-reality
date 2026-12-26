@@ -34,12 +34,23 @@ OPENXR_TAG=release-1.1.65
 # Steam Audio (Apache 2.0): the release's prebuilt libraries, checked by hash.
 STEAMAUDIO_VERSION=4.8.1
 STEAMAUDIO_SHA256=4a0aa5ec1176f38f0b0993a37c2259d9e86f27e22d5e24f83ec4c3cb9a1d5449
-API=29
-ABI=arm64-v8a
-TRIPLE=aarch64-linux-android
+PLATFORM=${DQ_VR_PLATFORM:-quest}
+if [ "$PLATFORM" = "go" ]; then
+	API=25
+	ABI=armeabi-v7a
+	TRIPLE=armv7a-linux-androideabi
+else
+	API=29
+	ABI=arm64-v8a
+	TRIPLE=aarch64-linux-android
+fi
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-OUT=$ROOT/quest/engine/build-native
+if [ "$PLATFORM" = "go" ]; then
+	OUT=$ROOT/quest/engine/build-native-go
+else
+	OUT=$ROOT/quest/engine/build-native
+fi
 SRC=$OUT/src
 OBJ=$OUT/obj
 DEPS=$OUT/deps
@@ -62,6 +73,16 @@ fetch() { # name url tag
 	fi
 }
 
+fetch_commit() { # name url revision
+	if [ ! -d "$SRC/$1" ]; then
+		mkdir -p "$SRC/$1"
+		git -C "$SRC/$1" init --quiet
+		git -C "$SRC/$1" remote add origin "$2"
+		git -C "$SRC/$1" fetch --quiet --depth 1 origin "$3"
+		git -C "$SRC/$1" checkout --quiet FETCH_HEAD
+	fi
+}
+
 cmake_android() { # source build [extra args...]
 	local src=$1 build=$2
 	shift 2
@@ -70,6 +91,7 @@ cmake_android() { # source build [extra args...]
 		-DANDROID_ABI=$ABI \
 		-DANDROID_PLATFORM=android-$API \
 		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
 		-DCMAKE_INSTALL_PREFIX="$DEPS" \
 		-DCMAKE_FIND_ROOT_PATH="$DEPS" \
 		"$@"
@@ -80,7 +102,14 @@ cmake_android() { # source build [extra args...]
 # --- SDL2 ------------------------------------------------------------------
 echo "::group::SDL2 ($SDL_TAG)"
 fetch SDL2 https://github.com/libsdl-org/SDL.git "$SDL_TAG"
+if [ "$PLATFORM" = "go" ]; then
+	PATCH="$ROOT/quest/patches/SDL2-android-pbuffer.patch"
+	if ! git -C "$SRC/SDL2" apply --reverse --check "$PATCH" >/dev/null 2>&1; then
+		git -C "$SRC/SDL2" apply "$PATCH"
+	fi
+fi
 cmake_android "$SRC/SDL2" "$OBJ/SDL2" \
+	-DCMAKE_C_FLAGS="$([ "$PLATFORM" = "go" ] && printf -- '-DDQ_OCULUS_GO=1' || printf '')" \
 	-DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST=OFF -DSDL_TESTS=OFF
 cp "$DEPS/lib/libSDL2.so" "$OUT/jniLibs/$ABI/"
 rm -rf "$OUT/sdl-java"
@@ -176,9 +205,11 @@ echo "::endgroup::"
 # --- OpenXR loader ----------------------------------------------------------
 echo "::group::OpenXR loader ($OPENXR_TAG)"
 fetch openxr https://github.com/KhronosGroup/OpenXR-SDK.git "$OPENXR_TAG"
-cmake_android "$SRC/openxr" "$OBJ/openxr" \
-	-DBUILD_TESTS=OFF -DBUILD_CONFORMANCE_TESTS=OFF -DBUILD_API_LAYERS=OFF -DDYNAMIC_LOADER=ON
-cp "$(find "$OBJ/openxr" -name libopenxr_loader.so | head -1)" "$OUT/jniLibs/$ABI/"
+if [ "$PLATFORM" != "go" ]; then
+	cmake_android "$SRC/openxr" "$OBJ/openxr" \
+		-DBUILD_TESTS=OFF -DBUILD_CONFORMANCE_TESTS=OFF -DBUILD_API_LAYERS=OFF -DDYNAMIC_LOADER=ON
+	cp "$(find "$OBJ/openxr" -name libopenxr_loader.so | head -1)" "$OUT/jniLibs/$ABI/"
+fi
 echo "::endgroup::"
 
 # --- Steam Audio: sounds heard from where they are --------------------------
@@ -188,10 +219,14 @@ if [ ! -f "$SRC/steamaudio/include/phonon.h" ]; then
 	curl -sSL --retry 3 -o "$SRC/steamaudio.zip" \
 		"https://github.com/ValveSoftware/steam-audio/releases/download/v$STEAMAUDIO_VERSION/steamaudio_$STEAMAUDIO_VERSION.zip"
 	echo "$STEAMAUDIO_SHA256  $SRC/steamaudio.zip" | sha256sum -c -
-	unzip -q -o "$SRC/steamaudio.zip" 'steamaudio/include/*' 'steamaudio/lib/android-armv8/*' 'steamaudio/THIRDPARTY.md' -d "$SRC"
+	unzip -q -o "$SRC/steamaudio.zip" 'steamaudio/include/*' 'steamaudio/lib/android-armv8/*' 'steamaudio/lib/android-armv7/*' 'steamaudio/THIRDPARTY.md' -d "$SRC"
 	rm -f "$SRC/steamaudio.zip"
 fi
-cp "$SRC/steamaudio/lib/android-armv8/libphonon.so" "$OUT/jniLibs/$ABI/"
+if [ "$PLATFORM" = "go" ]; then
+	cp "$SRC/steamaudio/lib/android-armv7/libphonon.so" "$OUT/jniLibs/$ABI/"
+else
+	cp "$SRC/steamaudio/lib/android-armv8/libphonon.so" "$OUT/jniLibs/$ABI/"
+fi
 echo "::endgroup::"
 
 # --- The 3D cockpit's model, into the APK (build 122) -------------------------
@@ -257,8 +292,29 @@ echo "::group::dqvr"
 cmake_android "$ROOT/quest/engine/dqvr" "$OBJ/dqvr" \
 	-DDQ_OPENXR_INCLUDE="$SRC/openxr/include" -DDQ_SDL2_INCLUDE="$DEPS/include/SDL2" \
 	-DDQ_STEAMAUDIO_INCLUDE="$SRC/steamaudio/include" \
+	-DDQ_OCULUS_GO="$([ "$PLATFORM" = "go" ] && printf 1 || printf 0)" \
 	-DDQ_BUILD_NUMBER="${GITHUB_RUN_NUMBER:-0}" \
 	-DDQ_RELEASE_VERSION="${DQ_RELEASE_VERSION:-}"
+if [ "$PLATFORM" = "go" ]; then
+	OVR_MOBILE_VERSION=1.35.0
+	OVR_MOBILE_SHA256=e8d42a5a358debba21f3c2b16263e7dababedb03632206ab4e62a7cb8c1d1219
+	OVR_MOBILE_ZIP="$SRC/ovr_sdk_mobile_$OVR_MOBILE_VERSION.zip"
+	if [ ! -f "$OVR_MOBILE_ZIP" ]; then
+		curl -fsSL --retry 3 -o "$OVR_MOBILE_ZIP" \
+			"https://securecdn-dfw6-2.oculus.com/binaries/download/?id=3324204000975916"
+	fi
+	echo "$OVR_MOBILE_SHA256  $OVR_MOBILE_ZIP" | sha256sum -c -
+	unzip -q -DD -o "$OVR_MOBILE_ZIP" \
+		'VrApi/Include/*' "VrApi/Libs/Android/$ABI/Release/libvrapi.so" 'LICENSE.txt' \
+		-d "$SRC/ovr-mobile"
+	cmake_android "$ROOT/quest/engine/ovrgo" "$OBJ/ovrgo" \
+		-DDQ_OPENXR_INCLUDE="$SRC/openxr/include" \
+		-DDQ_VRAPI_INCLUDE="$SRC/ovr-mobile/VrApi/Include" \
+		-DDQ_VRAPI_LIB_DIR="$SRC/ovr-mobile/VrApi/Libs/Android/$ABI/Release"
+	cp "$OBJ/ovrgo/libopenxr_loader.so" "$OUT/jniLibs/$ABI/"
+	cp "$SRC/ovr-mobile/VrApi/Libs/Android/$ABI/Release/libvrapi.so" "$OUT/jniLibs/$ABI/"
+	cp "$SRC/ovr-mobile/LICENSE.txt" "$OUT/assets/licenses/Oculus-Mobile-SDK.txt"
+fi
 echo "::endgroup::"
 
 # --- dqgl: OpenGL ES 1 emulation on OpenGL ES 3 -----------------------------
@@ -274,6 +330,7 @@ cd "$ROOT"
 scons -j"$JOBS" \
 	d1x=1 d2x=0 \
 	sdl2=1 opengles=1 opengles_lib=GLESv3 egl_lib=EGL \
+	words_need_alignment="$([ "$PLATFORM" = "go" ] && printf 1 || printf 0)" \
 	sdlimage=1 sdlmixer=1 use_tracker=0 screenshot=none lto=0 \
 	git_describe_version=0 git_status=0 \
 	CXX="$TC/${TRIPLE}${API}-clang++" \
@@ -281,8 +338,8 @@ scons -j"$JOBS" \
 	CXXFLAGS="-fPIC -I$ROOT/quest/engine/compat -I$ROOT/quest/engine/dqvr -I$DEPS/include" \
 	LINKFLAGS="-shared -Wl,-soname,libmain.so -static-libstdc++ -L$DEPS/lib" \
 	LIBS="dqvr dqgl fluidsynth log dl z" \
-	builddir="quest/engine/build-native/obj/d1x/"
-cp "quest/engine/build-native/obj/d1x/d1x-rebirth/d1x-rebirth" "$OUT/jniLibs/$ABI/libmain.so"
+	builddir="$OUT/obj/d1x/"
+cp "$OUT/obj/d1x/d1x-rebirth/d1x-rebirth" "$OUT/jniLibs/$ABI/libmain.so"
 echo "::endgroup::"
 
 # --- Every name of ours in libmain.so defined (build 86) --------------------

@@ -148,6 +148,34 @@ public class DescentActivity extends SDLActivity {
     }
 
     @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        notifyGoWindowFocus(hasFocus);
+        if (BuildConfig.GO_BUILD && hasFocus && !mIsResumedCalled) {
+            resumeNativeThread();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        notifyGoWindowFocus(false);
+        super.onPause();
+    }
+
+    private void notifyGoWindowFocus(boolean hasFocus) {
+        if (!BuildConfig.GO_BUILD) {
+            return;
+        }
+        try {
+            nativeGoWindowFocusChanged(hasFocus);
+        } catch (UnsatisfiedLinkError e) {
+            Log.w(TAG, "the Go window focus listener is not ready", e);
+        }
+    }
+
+    private static native void nativeGoWindowFocusChanged(boolean hasFocus);
+
+    @Override
     protected String[] getArguments() {
         return new String[] {
             "-hogdir", hogDir != null ? hogDir : dataDir,
