@@ -2512,6 +2512,67 @@ XrVector3f rotate(const XrQuaternionf &q, const XrVector3f &v)
 	return {v.x + 2 * c2.x, v.y + 2 * c2.y, v.z + 2 * c2.z};
 }
 
+#if DQ_OCULUS_GO
+XrQuaternionf go_quaternion_inverse(const XrQuaternionf &q)
+{
+	const float length_squared = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+	if (length_squared < 1e-6f)
+		return {0, 0, 0, 1};
+	const float scale = 1.0f / length_squared;
+	return {-q.x * scale, -q.y * scale, -q.z * scale, q.w * scale};
+}
+
+XrQuaternionf go_quaternion_multiply(const XrQuaternionf &a, const XrQuaternionf &b)
+{
+	return {
+		a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+		a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+		a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+		a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+	};
+}
+
+bool go_tilt_origin_known = false;
+XrQuaternionf go_tilt_origin{0, 0, 0, 1};
+
+void go_reset_tilt_origin()
+{
+	go_tilt_origin_known = false;
+}
+
+void go_tilt_steering(float out[2])
+{
+	out[0] = out[1] = 0;
+	if (vr.aim_space[1] == XR_NULL_HANDLE || !pxrLocateSpace || pointer_was_shown())
+	{
+		go_reset_tilt_origin();
+		return;
+	}
+	XrSpaceLocation where{XR_TYPE_SPACE_LOCATION};
+	if (XR_FAILED(pxrLocateSpace(vr.aim_space[1], vr.local_space, vr.frame_state.predictedDisplayTime, &where)))
+	{
+		go_reset_tilt_origin();
+		return;
+	}
+	constexpr XrSpaceLocationFlags known = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
+	if ((where.locationFlags & known) != known)
+	{
+		go_reset_tilt_origin();
+		return;
+	}
+	const XrQuaternionf relative = go_quaternion_multiply(go_quaternion_inverse(vr.views[0].pose.orientation), where.pose.orientation);
+	if (!go_tilt_origin_known)
+	{
+		go_tilt_origin = relative;
+		go_tilt_origin_known = true;
+		return;
+	}
+	const XrQuaternionf difference = go_quaternion_multiply(relative, go_quaternion_inverse(go_tilt_origin));
+	const XrVector3f direction = rotate(difference, {0, 0, -1});
+	out[0] = dead_zone(std::clamp(direction.x * 2.0f, -1.0f, 1.0f));
+	out[1] = dead_zone(std::clamp(direction.y * 2.0f, -1.0f, 1.0f));
+}
+#endif
 
 // Keys from the controllers' buttons for Rebirth (dqvr_next_key): each a
 // press and its release, taken in order.
@@ -3002,7 +3063,12 @@ int dqvr_get_input(struct dqvr_input_t *input)
 {
 	*input = {};
 	if (!vr.actions_ready || !vr.session_running || vr.session_state != XR_SESSION_STATE_FOCUSED)
+	{
+#if DQ_OCULUS_GO
+		go_reset_tilt_origin();
+#endif
 		return 0;
+	}
 
 	XrActiveActionSet active{vr.action_set, XR_NULL_PATH};
 	XrActionsSyncInfo sync{XR_TYPE_ACTIONS_SYNC_INFO};
@@ -3053,6 +3119,15 @@ int dqvr_get_input(struct dqvr_input_t *input)
 
 	stick(LEFT_STICK, input->left_stick);
 	stick(RIGHT_STICK, input->right_stick);
+#if DQ_OCULUS_GO
+	float tilt[2];
+	go_tilt_steering(tilt);
+	if (tilt[0] != 0 || tilt[1] != 0)
+	{
+		input->right_stick[0] = std::clamp(input->right_stick[0] + tilt[0], -1.0f, 1.0f);
+		input->right_stick[1] = std::clamp(input->right_stick[1] + tilt[1], -1.0f, 1.0f);
+	}
+#endif
 	// The buttons (build 104: each giving the action the Controls page puts
 	// on it): how far each is pressed, 0..1, the triggers and grips by how
 	// hard, the rest 0 or 1.
