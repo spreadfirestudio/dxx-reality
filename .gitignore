@@ -77,3 +77,5 @@ Brewfile.lock.json
 /quest/**/.cxx/
 /quest/**/local.properties
 /quest/engine/build-native/
+/quest/engine/build-native-go/
+/quest/debug.keystore

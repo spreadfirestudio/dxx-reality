@@ -1067,7 +1067,13 @@ public:
 	{
 		return self.array_base_storage_type::operator[](n);
 	}
-	void operator[](this auto &, auto) = delete;
+	template <index_type v>
+	decltype(auto) operator[](this auto &self, const magic_constant<v>)
+	{
+		return self.array_base_storage_type::operator[](static_cast<index_type>(v));
+	}
+	void operator[](this auto &, auto i)
+		requires(!std::same_as<std::remove_cvref_t<decltype(i)>, index_type>) = delete;
 #if DXX_HAVE_POISON_UNDEFINED
 	array_managed_type();
 #else
@@ -1132,10 +1138,12 @@ public:
 			propagate_const<Self, basic_ival_member_factory> &base{self};
 			return guarded<P>{P{i, base.get_array(), assume_nothrow_index{}}};
 		}
-	void check_untrusted(this auto &self, auto &&i) = delete;
+	void check_untrusted(this auto &self, auto &&i)
+		requires(!std::same_as<std::remove_cvref_t<decltype(i)>, index_type>) = delete;
 	template <typename Self, typename index_type, typename P = Pmc<Self>>
 		requires(
-			std::constructible_from<typename P::index_type, index_type>
+			std::constructible_from<typename P::index_type, index_type> &&
+			(!requires { typename std::remove_cvref_t<index_type>::dxx_magic_constant_tag; })
 		)
 		[[nodiscard]]
 		auto operator()(this Self &self, index_type &&i DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_L_DECL_VARS)

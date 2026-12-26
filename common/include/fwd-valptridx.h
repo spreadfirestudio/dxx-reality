@@ -224,6 +224,7 @@ public:
 		class magic_constant
 		{
 		public:
+			using dxx_magic_constant_tag = void;
 			constexpr operator index_type() const { return constant; }
 		};
 };

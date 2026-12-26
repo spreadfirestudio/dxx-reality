@@ -12,6 +12,11 @@ if(NOT DEFINED DQ_BUILD_NUMBER)
 	set(DQ_BUILD_NUMBER 0)
 endif()
 target_compile_definitions(dqvr PRIVATE DQ_BUILD_NUMBER=${DQ_BUILD_NUMBER})
+if(DQ_OCULUS_GO)
+	target_compile_definitions(dqvr PRIVATE DQ_OCULUS_GO=1)
+else()
+	target_compile_definitions(dqvr PRIVATE DQ_OCULUS_GO=0)
+endif()
 # A release's version ("1.0"; build 113): the title screen shows
 # "DXX-Reality v1.0" instead of the test build's number.
 if(DEFINED DQ_RELEASE_VERSION AND NOT DQ_RELEASE_VERSION STREQUAL "")

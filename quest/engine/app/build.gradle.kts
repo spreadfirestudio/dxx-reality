@@ -23,7 +23,8 @@ plugins {
 
 val buildNumber: String = System.getenv("GITHUB_RUN_NUMBER") ?: "0"
 val buildSha: String = (System.getenv("GITHUB_SHA") ?: "local").take(7)
-val nativeOut = rootProject.file("build-native")
+val goBuild = System.getenv("DQ_VR_PLATFORM") == "go"
+val nativeOut = rootProject.file(if (goBuild) "build-native-go" else "build-native")
 
 // The release's version (release-build.yml sets DQ_RELEASE_VERSION, e.g. "1.0").
 val releaseVersion: String? = System.getenv("DQ_RELEASE_VERSION")?.takeIf { it.isNotBlank() }
@@ -40,7 +41,8 @@ android {
 
     defaultConfig {
         applicationId = "io.github.spreadfirestudio.dxxreality"
-        minSdk = 29
+        applicationIdSuffix = if (goBuild) ".go" else ""
+        minSdk = if (goBuild) 25 else 29
         targetSdk = 32
         versionCode = if (releaseVersion != null) releaseVersionCode else buildNumber.toInt().coerceAtLeast(1)
         versionName = when {
@@ -48,10 +50,12 @@ android {
             releaseVersion.count { it == '.' } == 1 -> "$releaseVersion.0"	// "1.0" -> "1.0.0"
             else -> releaseVersion
         }
-        manifestPlaceholders["appLabel"] = "DXX-Reality"
+        manifestPlaceholders["appLabel"] = if (goBuild) "DXX-Reality Go" else "DXX-Reality"
+        manifestPlaceholders["supportedDevices"] = if (goBuild) "all" else "quest2|questpro|quest3|quest3s"
         ndk {
-            abiFilters += "arm64-v8a"
+            abiFilters += if (goBuild) "armeabi-v7a" else "arm64-v8a"
         }
+        buildConfigField("boolean", "GO_BUILD", goBuild.toString())
     }
 
     buildFeatures {
@@ -79,8 +83,9 @@ android {
 
     buildTypes {
         getByName("debug") {
+            // The default Go ".go" suffix is prepended automatically.
             applicationIdSuffix = ".test"
-            manifestPlaceholders["appLabel"] = "DXX-Reality test"
+            manifestPlaceholders["appLabel"] = if (goBuild) "DXX-Reality Go test" else "DXX-Reality test"
             signingConfig = signingConfigs.getByName("debug")
         }
         getByName("release") {

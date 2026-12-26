@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.22)
+project(openxr_vrapi C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+add_library(openxr_loader SHARED openxr_vrapi.cpp)
+target_compile_options(openxr_loader PRIVATE -Wall -Wextra -Werror=return-type)
+target_include_directories(openxr_loader PRIVATE ${DQ_OPENXR_INCLUDE} ${DQ_VRAPI_INCLUDE})
+target_link_directories(openxr_loader PRIVATE ${DQ_VRAPI_LIB_DIR})
+target_link_libraries(openxr_loader PRIVATE vrapi android EGL GLESv3 log)
+set_target_properties(openxr_loader PROPERTIES OUTPUT_NAME openxr_loader)
+install(TARGETS openxr_loader LIBRARY DESTINATION .)

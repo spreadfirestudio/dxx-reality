@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -18,6 +19,16 @@ public:
 	using array_t = std::array<char, L + 1>;
 	typedef char elements_t[L + 1];
 	using array_t::operator[];
+	template <std::integral I>
+	typename array_t::reference operator[](const I i)
+	{
+		return array_t::operator[](i);
+	}
+	template <std::integral I>
+	typename array_t::const_reference operator[](const I i) const
+	{
+		return array_t::operator[](i);
+	}
 	dxx_compiler_attribute_nonnull()
 	std::size_t _copy_n(std::size_t offset, const char *ib, std::size_t N)
 	{

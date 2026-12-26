@@ -2313,7 +2313,11 @@ void request_refresh_rate()
 	std::vector<float> rates(count);
 	pxrEnumerateDisplayRefreshRatesFB(vr.session, count, &count, rates.data());
 	float best = 0;
+#if DQ_OCULUS_GO
+	const float most = 60.5f;
+#else
 	const float most = headset_is_lighter() ? 72.5f : 90.5f;	// (build 125: the older chip at 72 Hz)
+#endif
 	for (float r : rates)
 		if (r <= most && r > best)
 			best = r;
@@ -2507,6 +2511,7 @@ XrVector3f rotate(const XrQuaternionf &q, const XrVector3f &v)
 	const XrVector3f c2{u.y * c1.z - u.z * c1.y, u.z * c1.x - u.x * c1.z, u.x * c1.y - u.y * c1.x};
 	return {v.x + 2 * c2.x, v.y + 2 * c2.y, v.z + 2 * c2.z};
 }
+
 
 // Keys from the controllers' buttons for Rebirth (dqvr_next_key): each a
 // press and its release, taken in order.
@@ -2928,6 +2933,9 @@ void dqvr_end_frame(void)
 	end.layers = layers.data();
 	perf_gpu_end();
 	check(pxrEndFrame(vr.session, &end), "xrEndFrame");
+#if DQ_OCULUS_GO
+	bind_screen();
+#endif
 	vr.in_frame = false;
 	eyes_drawn = true;
 	perf_frame_end();
@@ -3396,8 +3404,12 @@ const char *headset_device()
 
 bool headset_is_lighter()
 {
+#if DQ_OCULUS_GO
+	return true;
+#else
 	static const bool lighter = std::strcmp(headset_device(), "hollywood") == 0 || std::strcmp(headset_device(), "seacliff") == 0;
 	return lighter;
+#endif
 }
 
 const dqvr_settings_t &device_defaults()
@@ -6046,6 +6058,9 @@ bool create_menu_layer(MenuLayer &l, int32_t w, int32_t h, int64_t format)
 
 bool ensure_menu_layers()
 {
+#if DQ_OCULUS_GO
+	return false;
+#else
 	const EGLContext context = eglGetCurrentContext();
 	if (menu_layers.tried)
 		return menu_layers.ready && menu_layers.context == context;
@@ -6060,6 +6075,7 @@ bool ensure_menu_layers()
 		vr.has_layer_settings ? "on" : "unavailable");
 	session_log("menus: the panel %s", menu_layers.ready ? "is a layer of its own" : "is drawn into the eyes' images (its layer couldn't be made)");
 	return menu_layers.ready;
+#endif
 }
 
 // Copies rows [v0, v1) of the screen's texture (as fractions) into a layer's
